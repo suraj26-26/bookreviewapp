@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Book Review Web</title>
+     <link rel="icon" type="image/x-icon" href="/public/icon.ico">
+    <link rel="stylesheet" href="style.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:ital,wght@0,100;0,200;0,300;0,400;0,500;0,600;0,700;0,800;0,900;1,100;1,200;1,300;1,400;1,500;1,600;1,700;1,800;1,900&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
+</head>
+<body>
+    <div class="container">
+        <h1>Book Review App</h1>
+        <form id="addBookForm" enctype="multipart/form-data">
+            <input type="text" name="name" placeholder="Book Name" id="bookName" required>
+            <span id="bookExistingWarning" style="color: red; display: none;">Book Already Exists</span>
+            <input type="text" name="author" placeholder="Author" id="bookAuthor" required>
+            <select name="year" id="bookYear" required>
+                <option value="" disabled selected>Select Year</option>
+                <% for (let year = new Date().getFullYear(); year >= 1900; year--) { %>
+                    <option value="<%= year %>"><%= year %></option>
+                    <% } %>
+            </select>
+            <select name="genre" id="bookGenre" required>
+                <option value="" disabled selected>Select Genre</option>
+                <option value="Fiction">Fiction</option>
+                <option value="Non-Fiction">Non-Fiction</option>
+                <option value="Science Fiction">Science Fiction</option>
+                <option value="Fantasy">Fantasy</option>
+                <option value="Biography">Biography</option>
+                <option value="History">History</option>
+                <option value="Mystery">Mystery</option>
+                <option value="Romance">Romance</option>
+                <option value="Self Help">Self Help</option>
+            </select>
+            <textarea name="comments" placeholder="Key Take aways:" id="bookComments"></textarea>
+            <label for="bookImage" class="file-label">Choose Book Image</label>
+            <input type="file" name="image" id="bookImage">
+            <span id="fileName">No file chosen</span><br>
+            <button type="submit">Add Book</button>
+        </form>
+        <div id="bookContainer">
+            <% if(books && books.length > 0) { %>
+                <% books.forEach(book => { %>
+                    <div class="book-thumbnail" id="book-<%=book._id %>">
+                        <img src="<%= book.image %>" alt="%= book.name %>" class="book-image"></img>
+                        <h3><%= book.name %></h3>
+                        <p><strong>Author:</strong><%= book.author %></p>
+                        <p><strong>Year:</strong><%= book.year %></p>
+                        <p><strong>Genre:</strong><%= book.genre %></p>
+                        <button class="view-takeaways-btn" data-id="<%= book._id %>">View Key Takeaways</button>
+                    </div>
+                <% }); %>
+            <% } else { %>
+                <p id="noBooks">No books found</p>
+            <% } %>        
+        </div>
+        
+        <!-- Popups for key Takeaways-->
+         <div id="popup" class="popup">
+            <div class="popup-content">
+                <span class="close">&times;</span>
+                <h2 id="popup-title"></h2>
+                <p id="popup-takeaways"></p>
+            </div>
+         </div>
+
+         <a href="/logout">Logout</a>
+    </div>
+
+    <script>
+        let isBookExisting = false;
+        async function addBook() {
+            const form = document.getElementById('addBookForm');
+            const formData = new FormData(form);
+
+            try {
+                const response  = await fetch('/books', {
+                    method: 'POST',
+                    body: formData
+                });
+                if(!response.ok) {
+                    throw new Error(`Failed to add book: ${await response.text()}`);
+                }
+                const addedBook = await response.json();
+                const booksContainer  = document.getElementById('bookContainer');
+                const newBookDiv = document.createElement('div');
+                newBookDiv.className = 'book-thumbnail';
+                newBookDiv.id = `book-${addedBook._id}`;
+                newBookDiv.innerHTML = `
+                    <img src="${addedBook.image}" alt="${addedBook.name}" class="book-image">
+                    <h3>${addedBook.name}</h3>
+                    <p><strong>Author:</strong> ${addedBook.author}</p>
+                    <p><strong>Year:</strong> ${addedBook.year}</p>
+                    <p><strong>Genre:</strong> ${addedBook.genre}</p>
+                    <button class="view-takeaways-btn" data-id="${addedBook._id}">View Key Takeaways</button>
+                `;
+
+                booksContainer.appendChild(newBookDiv);
+                form.reset();
+                document.getElementById('bookImage').value=''; // clear the file input
+                document.getElementById('fileName').textContent = 'No File Chosen';
+            } catch(error) {
+                console.error('Failed to add book:', error.message);
+                alert(`Failed to add book: ${error.message}`);
+            }
+        }
+        document.getElementById('addBookForm').addEventListener('submit', function(event) {
+            event.preventDefault();
+
+            if (isBookExisting) {
+        alert('This book already exists!');
+        return;
+    }
+            const genre = document.getElementById('bookGenre').value;
+            if(!genre) {
+                alert('Please select a genre.');
+                return;
+            }
+            addBook();
+        });
+
+        document.getElementById('bookName').addEventListener('input', async function() {
+            const bookName = this.value;
+            if(bookName) {
+                try {
+                    const response = await fetch('/books/check', {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json'
+                        },
+                        body: JSON.stringify({name:bookName})
+                    });
+
+                    const result = await response.json();
+                    const warning = document.getElementById('bookExistingWarning');
+                    isBookExisting = result.exists;
+                    if(isBookExisting) {
+                        warning.style.display = 'block';
+                    } else {
+                        warning.style.display = 'none';
+                    }
+
+                } catch (error) {
+                    console.error('Failed to add book: ', error.message);
+                }
+            } else {
+                document.getElementById('bookExistingWarning').style.display = 'none';
+            }
+        });
+
+        document.getElementById('bookImage').addEventListener('change', function() {
+            const fileName = this.files[0] ? this.files[0].name : 'No File Chosen';
+            document.getElementById('fileName').textContent = fileName;
+        });
+
+        //Event designation for handling button clicks
+        document.getElementById('bookContainer').addEventListener('click', async function(event) {
+            if(event.target.classList.contains('view-takeaways-btn')) {
+                const bookId = event.target.getAttribute('data-id');
+                try {
+                    const response = await fetch(`/books/${bookId}`);
+                    if(!response.ok) {
+                        throw new Error('Failed to fetch book details');
+                    }
+                    const book = await response.json();
+                    //set title and takeaways
+                    document.getElementById('popup-title').textContent = book.name || 'No title available';
+                    document.getElementById('popup-takeaways').textContent = book.comments || 'No key takeaways available';
+                    //show the popup
+
+                    document.getElementById('popup').style.display = 'block';
+                } catch (error){
+                    console.error('Error:', error);
+                }
+            }
+        });
+
+        document.querySelector('.popup .close').addEventListener('click', () => {
+            document.getElementById('popup').style.display  = 'none';
+        });
+
+        window.addEventListener('click', (e) => {
+            if(e.target == document.getElementById('popup')) {
+                document.getElementById('popup').style.display = 'none';
+            }
+        });
+    </script>   
+</body>
+</html>
